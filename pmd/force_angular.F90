@@ -608,10 +608,10 @@ contains
 !.....Common terms
           csn=(xij(1)*xik(1) +xij(2)*xik(2) +xij(3)*xik(3)) *(riji*riki)
           tcsn = csn -gmm
-          tcsn2= (tcsn*tcsn +shft)
+          tcsn2= tcsn*tcsn
           vexp= exp(bet*drijc +bet*drikc)
 !.....Potential
-          tmp= alp *vexp *tcsn2
+          tmp= vexp *(alp*tcsn2 +shft)
 !!$          epi(i)= epi(i) +tmp
 !!$          epotl3= epotl3 +tmp
           if( lematch ) then
@@ -634,9 +634,9 @@ contains
           tmpja(:)= drijj(:)*(-bet)*drijc**2*vexp*tcsn2 +dcsnj(:)*2.0_rp*vexp*tcsn
           tmpka(:)= drikk(:)*(-bet)*drikc**2*vexp*tcsn2 +dcsnk(:)*2.0_rp*vexp*tcsn
 !.....w.r.t. bet
-          tmpjb(:)= drijj(:)*(-alp)*drijc**2*vexp*tcsn2*(1.0_rp+bet*drijc+bet*drikc) &
+          tmpjb(:)= -drijj(:)*drijc**2*tmp*(1.0_rp+bet*drijc+bet*drikc) &
                +dcsnj(:)*2.0_rp*alp*(drijc+drikc)*vexp*tcsn
-          tmpkb(:)= drikk(:)*(-alp)*drikc**2*vexp*tcsn2*(1.0_rp+bet*drijc+bet*drikc) &
+          tmpkb(:)= -drikk(:)*drikc**2*tmp*(1.0_rp+bet*drijc+bet*drikc) &
                +dcsnk(:)*2.0_rp*alp*(drijc+drikc)*vexp*tcsn
 !.....w.r.t. gmm
           tmpjg(:)= drijj(:)*2.0_rp*alp*bet*drijc**2*vexp*tcsn -dcsnj(:)*2.0_rp*alp*vexp
