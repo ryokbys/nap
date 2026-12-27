@@ -1469,7 +1469,8 @@ def read_cube(fname, specorder=[],):
     sids = np.zeros(natm, dtype=int)
     for i in range(natm):
         d = lines[6+i].split()
-        symbol = get_symbol_from_number(int(eval(d[1])))
+        #...1st column is the atomic number; 2nd one is the (valence) charge.
+        symbol = get_symbol_from_number(int(d[0]))
         if symbol not in nsys.specorder:
             nsys.specorder.append(symbol)
         sid = nsys.specorder.index(symbol) +1
