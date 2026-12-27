@@ -25,6 +25,8 @@ Options:
   --random-seed SEED
               Random seed for reproducibility, if negative current time in second is applied. [default: -1]
 """
+import ast
+import operator
 import os
 import sys
 import shutil
@@ -477,6 +479,14 @@ def read_data(fname,):
       ...
     ```
     - Below the 1st line-:  (value, error eps) pair
+    ----------------------------------------
+    The range of a trial value can be restricted by the following option,
+    ```
+    #  subject_to:  PID  LOWER  UPPER  PENALTY
+    ```
+    which adds PENALTY to the loss unless LOWER < (PID-th value) < UPPER.
+    LOWER and UPPER are arithmetic expressions without spaces, where {N} is
+    replaced by the N-th trial value, e.g., 0.9*{0}. See eval_bound().
     """
     if not os.path.exists(fname):
         raise RuntimeError('File not exsits: ',fname)
@@ -558,6 +568,50 @@ def parse_option(line):
     v = words[2:]
     return k,v
 
+_bound_operators = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+_bound_functions = {
+    'sin': sin, 'cos': cos, 'sqrt': sqrt,
+    'abs': abs, 'min': min, 'max': max,
+}
+
+def eval_bound(expr, values):
+    """
+    Evaluate an arithmetic expression given in the subject_to option.
+    Since the expression comes from a data file, it must not be passed to eval().
+
+    Numbers, {N} (N-th item of values), + - * / // % **, parentheses, and
+    the functions in _bound_functions are available.
+    """
+    def calc(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
+        #...{N} is parsed as a set that has one integer
+        if isinstance(node, ast.Set) and len(node.elts) == 1 \
+           and isinstance(node.elts[0], ast.Constant) \
+           and type(node.elts[0].value) is int:
+            return float(values[node.elts[0].value])
+        if isinstance(node, ast.BinOp) and type(node.op) in _bound_operators:
+            return _bound_operators[type(node.op)](calc(node.left),
+                                                   calc(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _bound_operators:
+            return _bound_operators[type(node.op)](calc(node.operand))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+           and node.func.id in _bound_functions and not node.keywords:
+            return _bound_functions[node.func.id](*[ calc(a) for a in node.args ])
+        raise ValueError('Unsupported expression in subject_to: ' +expr)
+
+    return calc(ast.parse(expr, mode='eval').body)
+
 def get_data2(basedir,prefix='ref',**kwargs):
     """
     New implementation of get_data, which loads data to be used to fit parameters.
@@ -581,6 +635,14 @@ def get_data2(basedir,prefix='ref',**kwargs):
             pass
         if prefix == 'ref':
             print('   {0:s}  {1:.3f}'.format(m,data[m]['wdat']))
+            #...Check expressions here, because errors during the optimization
+            #...are not reported but only make the loss the upper limit.
+            for prange in data[m].get('subject_to',[]):
+                for expr in (prange['lower'], prange['upper']):
+                    try:
+                        eval_bound(expr, data[m]['data'])
+                    except ArithmeticError:  # may be valid for trial values
+                        pass
     return data
 
 def loss_func2(tdata,eps=1.0e-8,**kwargs):
@@ -630,18 +692,11 @@ def loss_func2(tdata,eps=1.0e-8,**kwargs):
             losses[name] = min(sumdiff2 /(z2+eps), luplim)
 
         if 'subject_to' in ref.keys():
-            import re
             for prange in ref['subject_to']:
                 pid = prange['pid']  # int
-                lower0 = prange['lower']  # str
-                upper0 = prange['upper']  # str
                 penalty = prange['penalty']  # float
-                lower1 = re.sub(r'\{([0-9]+)\}',r'{p[\1]}',lower0)
-                upper1 = re.sub(r'\{([0-9]+)\}',r'{p[\1]}',upper0)
-                lower2 = lower1.format(p=td)
-                upper2 = upper1.format(p=td)
-                lower = eval(lower2)
-                upper = eval(upper2)
+                lower = eval_bound(prange['lower'], td)
+                upper = eval_bound(prange['upper'], td)
                 if lower > upper:
                     raise ValueError('lower is greater than upper in subject_to ',pid)
                 if not (lower < td[pid] < upper):
