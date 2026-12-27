@@ -401,6 +401,7 @@ contains
         do k=j,nspmax
           if( .not.interact3(i,j,k) ) cycle
           rc3s(i,j,k) = rc3
+          rc3s(i,k,j) = rc3
           nint = nint +1
         enddo
       enddo
@@ -487,6 +488,7 @@ contains
     integer,save,allocatable:: ia2ifcal(:)
 
     if( .not.allocated(ia2ifcal) ) allocate(ia2ifcal(namax))
+    rcmax = maxval(rc3s)
     if( rcin2 < 0.0_rp ) then
       if( rcin < rcmax ) then
         call mpi_finalize(ierr)
@@ -642,7 +644,7 @@ contains
           tmpjg(:)= drijj(:)*2.0_rp*alp*bet*drijc**2*vexp*tcsn -dcsnj(:)*2.0_rp*alp*vexp
           tmpkg(:)= drikk(:)*2.0_rp*alp*bet*drikc**2*vexp*tcsn -dcsnk(:)*2.0_rp*alp*vexp
           if( lfmatch ) then
-            ifcal = ia2ifcal(ia)
+            ifcal = ia2ifcal(i)
             jfcal = ia2ifcal(jra)
             kfcal = ia2ifcal(kra)
             if( ifcal.ne.0 ) then
@@ -706,6 +708,31 @@ contains
       enddo
     enddo
 
+
+!.....(is,ks,js) and (is,js,ks) share the same parameters, and only ks>=js
+!.....are gathered below.
+    do is=1,nspmax
+      do js=1,nspmax-1
+        do ks=js+1,nspmax
+          if( .not.interact3(is,js,ks) ) cycle
+          if( lematch ) then
+            ge_alp(is,js,ks)= ge_alp(is,js,ks) +ge_alp(is,ks,js)
+            ge_bet(is,js,ks)= ge_bet(is,js,ks) +ge_bet(is,ks,js)
+            ge_gmm(is,js,ks)= ge_gmm(is,js,ks) +ge_gmm(is,ks,js)
+          endif
+          if( lfmatch ) then
+            gf_alp(:,is,js,ks,:)= gf_alp(:,is,js,ks,:) +gf_alp(:,is,ks,js,:)
+            gf_bet(:,is,js,ks,:)= gf_bet(:,is,js,ks,:) +gf_bet(:,is,ks,js,:)
+            gf_gmm(:,is,js,ks,:)= gf_gmm(:,is,js,ks,:) +gf_gmm(:,is,ks,js,:)
+          endif
+          if( lsmatch ) then
+            gs_alp(:,is,js,ks)= gs_alp(:,is,js,ks) +gs_alp(:,is,ks,js)
+            gs_bet(:,is,js,ks)= gs_bet(:,is,js,ks) +gs_bet(:,is,ks,js)
+            gs_gmm(:,is,js,ks)= gs_gmm(:,is,js,ks) +gs_gmm(:,is,ks,js)
+          endif
+        enddo
+      enddo
+    enddo
 
 !.....Tidy up gradient arrays
     if( lematch ) then  ! energy matching
